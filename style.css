@@ -1027,6 +1027,63 @@ button {
   color: #f87171;
 }
 
+/* Mobile Portrait Rotate Prompt (shown only on touch devices in portrait) */
+.rotate-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(7, 10, 22, 0.96);
+  backdrop-filter: blur(10px);
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+
+.rotate-overlay.dismissed {
+  display: none !important;
+}
+
+.rotate-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-width: 300px;
+}
+
+.rotate-icon {
+  font-size: 64px;
+  animation: rotatePhone 2.2s ease-in-out infinite;
+}
+
+.rotate-card h2 {
+  font-size: 24px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  color: var(--accent-2);
+}
+
+.rotate-card p {
+  font-size: 14px;
+  color: rgba(248, 250, 252, 0.8);
+  line-height: 1.45;
+}
+
+@keyframes rotatePhone {
+  0%, 20% { transform: rotate(0deg); }
+  50%, 75% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@media (orientation: portrait) and (pointer: coarse) {
+  .rotate-overlay {
+    display: flex;
+  }
+}
+
 @keyframes pulse {
   from { transform: scale(1); }
   to { transform: scale(1.06); }

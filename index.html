@@ -3,6 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="screen-orientation" content="landscape" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
   <title>Apex Drift GP</title>
   <link rel="stylesheet" href="style.css" />
   <!-- CrazyGames SDK v3 (optional; gracefully falls back when offline or outside CrazyGames) -->
@@ -203,6 +207,15 @@
           </div>
           <button id="btn-finish-menu" class="btn-ghost">MAIN MENU</button>
         </div>
+      </div>
+    </div>
+    <!-- Mobile Portrait Rotate Prompt -->
+    <div id="rotate-overlay" class="rotate-overlay">
+      <div class="rotate-card">
+        <div class="rotate-icon">📱</div>
+        <h2>ROTATE YOUR PHONE</h2>
+        <p>Apex Drift GP is built for horizontal (landscape) play.</p>
+        <button id="btn-dismiss-rotate" class="btn-ghost">PLAY ANYWAY</button>
       </div>
     </div>
   </div>

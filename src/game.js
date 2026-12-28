@@ -264,9 +264,19 @@ export class Game {
     this.statusTimer = 2.6;
   }
 
+  _tryLockLandscape() {
+    try {
+      if (this.input.isTouchDevice) {
+        document.documentElement.requestFullscreen?.().catch?.(() => {});
+        screen.orientation?.lock?.('landscape').catch?.(() => {});
+      }
+    } catch {}
+  }
+
   startRace() {
     sound.unlock();
     sound.playClick();
+    this._tryLockLandscape();
     this.mode = 'circuit';
     this.highway.detach();
     this.renderer3d.worldGroup.visible = true;
@@ -297,6 +307,7 @@ export class Game {
   startHighway() {
     sound.unlock();
     sound.playClick();
+    this._tryLockLandscape();
     this.mode = 'highway';
     this.renderer3d.worldGroup.visible = false;
     this.renderer3d.clearCars();
@@ -868,6 +879,9 @@ export class Game {
     });
 
     document.getElementById('btn-play').addEventListener('click', () => this.startRace());
+    document.getElementById('btn-dismiss-rotate')?.addEventListener('click', () => {
+      document.getElementById('rotate-overlay')?.classList.add('dismissed');
+    });
     document.getElementById('btn-highway')?.addEventListener('click', () => this.startHighway());
     document.getElementById('btn-restart').addEventListener('click', () => {
       if (this.mode === 'highway') this.startHighway();
