@@ -421,9 +421,9 @@ export class Game {
     if (this.dom.btnSeason) this.dom.btnSeason.textContent = SEASONS[this.seasonIndex].label;
     if (this.dom.btnTime) this.dom.btnTime.textContent = TIMES_OF_DAY[this.timeIndex].label;
     if (this.dom.btnQuality) this.dom.btnQuality.textContent = this.renderer3d.qualityKey.toUpperCase();
-    const icon = sound.muted ? '🔇' : '🔊';
+    const icon = sound.muted ? 'MUTE' : 'SND';
     this.dom.btnMute.textContent = icon;
-    this.dom.menuMuteBtn.textContent = icon;
+    this.dom.menuMuteBtn.textContent = sound.muted ? '🔇' : '🔊';
   }
 
   _renderGarage() {

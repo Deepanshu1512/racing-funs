@@ -41,13 +41,13 @@
 
       <div class="hud-top-right">
         <div class="hud-btn-row">
-          <button id="btn-season" class="icon-btn" style="width:auto;padding:0 9px;font-size:11px;font-weight:900;letter-spacing:.08em" title="Season (V)">SUMMER</button>
-          <button id="btn-time" class="icon-btn" style="width:auto;padding:0 9px;font-size:11px;font-weight:900;letter-spacing:.08em" title="Time of Day (T)">DUSK</button>
-          <button id="btn-quality" class="icon-btn" style="width:auto;padding:0 9px;font-size:11px;font-weight:900;letter-spacing:.08em" title="Graphics Quality">HIGH</button>
-          <button id="btn-touch-toggle" class="icon-btn" title="Toggle On-Screen Touch Controls" aria-label="Toggle Touch Controls">📱</button>
-          <button id="btn-cam" class="icon-btn" title="Camera Mode (C): Chase / Close / Hood / Far" aria-label="Toggle Camera Mode">🎥</button>
-          <button id="btn-mute" class="icon-btn" title="Mute / Unmute" aria-label="Toggle Sound">🔊</button>
-          <button id="btn-pause" class="icon-btn" title="Pause (Esc / P)" aria-label="Pause Game">⏸</button>
+          <button id="btn-season" class="hud-chip" title="Season (V)">SUMMER</button>
+          <button id="btn-time" class="hud-chip" title="Time of Day (T)">DUSK</button>
+          <button id="btn-quality" class="hud-chip" title="Graphics Quality">HIGH</button>
+          <button id="btn-touch-toggle" class="hud-chip" title="Toggle Touch Controls" aria-label="Toggle Touch Controls">CTRL</button>
+          <button id="btn-cam" class="hud-chip" title="Camera Mode (C)" aria-label="Toggle Camera Mode">CAM</button>
+          <button id="btn-mute" class="hud-chip" title="Mute / Unmute" aria-label="Toggle Sound">SND</button>
+          <button id="btn-pause" class="hud-chip" title="Pause (Esc / P)" aria-label="Pause Game">II</button>
         </div>
         <div id="device-status" class="device-status hidden">GAMEPAD CONNECTED</div>
         <canvas id="minimap-canvas" width="150" height="150"></canvas>
@@ -74,16 +74,22 @@
         </div>
       </div>
 
-      <!-- Mobile Touch Controls -->
+      <!-- Mobile Touch Controls (simple pedal & arrow layout like classic racing games) -->
       <div id="touch-controls" class="touch-controls hidden">
-        <div class="touch-left">
-          <button id="touch-left-btn" class="touch-btn" aria-label="Steer Left">◀</button>
-          <button id="touch-right-btn" class="touch-btn" aria-label="Steer Right">▶</button>
+        <div class="touch-steer-group">
+          <button id="touch-left-btn" class="touch-key steer-key" aria-label="Steer Left">
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button id="touch-right-btn" class="touch-key steer-key" aria-label="Steer Right">
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
         </div>
-        <div class="touch-right">
-          <button id="touch-nitro-btn" class="touch-btn nitro-touch" aria-label="Nitro">⚡</button>
-          <button id="touch-brake-btn" class="touch-btn brake-touch" aria-label="Brake">■</button>
-          <button id="touch-gas-btn" class="touch-btn gas-touch" aria-label="Accelerate">▲</button>
+        <div class="touch-pedal-group">
+          <button id="touch-nitro-btn" class="touch-key nitro-key" aria-label="Nitro">NOS</button>
+          <div class="pedal-row">
+            <button id="touch-brake-btn" class="touch-key brake-key" aria-label="Brake">BRAKE</button>
+            <button id="touch-gas-btn" class="touch-key gas-key" aria-label="Accelerate">GAS</button>
+          </div>
         </div>
       </div>
     </div>
