@@ -1,7 +1,8 @@
-import { CARS, AI_RIVALS, TRACKS } from './data.js';
+import { CARS, AI_RIVALS, TRACKS, SEASONS, TIMES_OF_DAY } from './data.js';
 import { SplineTrack3D } from './world/spline3d.js';
 import { buildTrackGroup } from './world/trackBuilder.js';
 import { buildEnvironment } from './world/environment.js';
+import { InfiniteHighwayMode } from './world/highwayMode.js';
 import { createVehicleMesh, updateVehicleVisuals } from './vehicle/vehicleFactory.js';
 import { createRacer, stepVehiclePhysics, resolveVehicleCollisions } from './vehicle/vehiclePhysics.js';
 import { computeAIInput } from './vehicle/aiController.js';
@@ -10,7 +11,15 @@ import { CameraController3D } from './render/camera3d.js';
 import { VFXSystem3D } from './render/vfx3d.js';
 import { Minimap } from './minimap.js';
 import { InputManager } from './input.js';
-import { DEFAULT_SAVE, ORDINAL, getTrackPositionPayouts, calculateRaceReward } from './economy.js';
+import {
+  DEFAULT_SAVE,
+  ORDINAL,
+  UPGRADE_DEFS,
+  getUpgradeCost,
+  applyUpgradesToSpec,
+  getTrackPositionPayouts,
+  calculateRaceReward,
+} from './economy.js';
 import { sound } from './audio.js';
 import { cg } from './crazygames.js';
 
@@ -52,6 +61,7 @@ export class Game {
       hudTime: document.getElementById('hud-time'),
       hudBest: document.getElementById('hud-best'),
       hudSpeed: document.getElementById('hud-speed'),
+      hudRpm: document.getElementById('hud-rpm-fill'),
       hudDrift: document.getElementById('hud-drift-badge'),
       hudNitro: document.getElementById('hud-nitro-fill'),
       wrongWay: document.getElementById('wrong-way'),
@@ -65,12 +75,15 @@ export class Game {
       summaryTrack: document.getElementById('summary-track'),
       summaryCam: document.getElementById('summary-cam'),
       btnCam: document.getElementById('btn-cam'),
+      btnSeason: document.getElementById('btn-season'),
+      btnTime: document.getElementById('btn-time'),
       btnQuality: document.getElementById('btn-quality'),
       btnTouchToggle: document.getElementById('btn-touch-toggle'),
       deviceStatus: document.getElementById('device-status'),
       garageOverlay: document.getElementById('garage-overlay'),
       garageCoins: document.getElementById('garage-coins'),
       carGrid: document.getElementById('car-grid'),
+      upgradeGrid: document.getElementById('upgrade-grid'),
       tracksOverlay: document.getElementById('tracks-overlay'),
       trackGrid: document.getElementById('track-grid'),
       pauseOverlay: document.getElementById('pause-overlay'),
@@ -100,6 +113,11 @@ export class Game {
     this.player = null;
 
     this.state = 'menu';
+    this.mode = 'circuit'; // 'circuit' | 'highway'
+    this.highway = new InfiniteHighwayMode(this.renderer3d.scene);
+    this.seasonIndex = 1; // SUMMER default
+    this.timeIndex = 2;   // DUSK default
+    this.drafting = false;
     this.raceTime = 0;
     this.worldTime = 0;
     this.countdownTimer = 0;
@@ -163,21 +181,27 @@ export class Game {
     const def = this._getTrackDef(id);
     this.track = new SplineTrack3D(def);
 
+    const season = SEASONS[this.seasonIndex];
+    const tod = TIMES_OF_DAY[this.timeIndex];
+
     const { group: trackGroup, padTex } = buildTrackGroup(this.track);
     this.padTex = padTex;
     this.renderer3d.worldGroup.add(trackGroup);
 
-    const { group: envGroup, update, cityStats, duskParams } = buildEnvironment(this.track, this.renderer3d.qualityKey);
+    const { group: envGroup, update, cityStats, duskParams } = buildEnvironment(this.track, this.renderer3d.qualityKey, season, tod);
     this.envUpdate = update;
     this.renderer3d.worldGroup.add(envGroup);
     if (cityStats) {
       console.info('[Apex Drift GP] City Avenue Instanced Stats:', cityStats);
     }
 
-    // Apply Level 3 Dusk Lighting Pipeline using the actual track sky dome cubemap + CSM
-    this.renderer3d.applyTrackTheme(def.theme, def.night, duskParams);
+    // Apply Season & Time-of-Day sky dome cubemap + CSM + Fog
+    this.renderer3d.applyTrackTheme(def.theme, tod.isNight, duskParams);
 
-    this.vfx.setBiome(def.propType);
+    const ambientType = tod.isNight && def.propType !== 'volcano'
+      ? 'neon'
+      : (season.particle !== 'none' ? season.particle : def.propType);
+    this.vfx.setBiome(ambientType);
   }
 
   _spawnRace(attractMode = false) {
@@ -188,7 +212,8 @@ export class Game {
     this.dom.lapToast.classList.add('hidden');
     this.dom.wrongWay.classList.add('hidden');
 
-    const playerSpec = this._getCarSpec(this.save.selectedCar);
+    const baseSpec = this._getCarSpec(this.save.selectedCar);
+    const playerSpec = applyUpgradesToSpec(baseSpec, this.save.upgrades);
     this.player = createRacer({
       id: 0,
       name: 'YOU',
@@ -242,6 +267,10 @@ export class Game {
   startRace() {
     sound.unlock();
     sound.playClick();
+    this.mode = 'circuit';
+    this.highway.detach();
+    this.renderer3d.worldGroup.visible = true;
+    this.dom.minimap.classList.remove('hidden');
     if (!this.track || this.track.id !== this.save.selectedTrack) {
       this._loadTrack3D(this.save.selectedTrack);
     }
@@ -265,11 +294,70 @@ export class Game {
     cg.gameplayStart();
   }
 
+  startHighway() {
+    sound.unlock();
+    sound.playClick();
+    this.mode = 'highway';
+    this.renderer3d.worldGroup.visible = false;
+    this.renderer3d.clearCars();
+    this.carMeshes.clear();
+
+    const tod = TIMES_OF_DAY[3]; // Dramatic neon night highway!
+    this.renderer3d.applyTrackTheme(this._getTrackDef('neon-harbor').theme, true, {
+      duskSunDir: tod.sunDir,
+      skyTop: tod.skyTop,
+      skyMid: tod.skyMid,
+      skyHor: tod.skyHor,
+      skyGlow: tod.skyGlow,
+      effectiveNight: true,
+      tod,
+    });
+    this.vfx.setBiome('neon');
+
+    const baseSpec = this._getCarSpec(this.save.selectedCar);
+    const playerSpec = applyUpgradesToSpec(baseSpec, this.save.upgrades);
+    this.player = createRacer({
+      id: 0,
+      name: 'YOU',
+      spec: playerSpec,
+      spawn: { x: 0, y: 0, z: 0, yaw: Math.PI * 0.5, trackIndex: 0, point: { ux: 0, uy: 1, uz: 0 } },
+      isPlayer: true,
+    });
+    this.cars = [this.player];
+    const meshSet = createVehicleMesh(playerSpec);
+    this.carMeshes.set(0, meshSet);
+    this.renderer3d.carsGroup.add(meshSet.root);
+
+    this.highway.reset(playerSpec);
+    this.highway.attach();
+    this.cameraCtrl.snap(this.player);
+
+    this.state = 'racing';
+    this.raceTime = 0;
+    this.dom.menuOverlay.classList.add('hidden');
+    this.dom.garageOverlay.classList.add('hidden');
+    this.dom.tracksOverlay.classList.add('hidden');
+    this.dom.pauseOverlay.classList.add('hidden');
+    this.dom.finishOverlay.classList.add('hidden');
+    this.dom.countdownOverlay.classList.add('hidden');
+    this.dom.hud.classList.remove('hidden');
+    this.dom.minimap.classList.add('hidden');
+    this.dom.wrongWay.classList.add('hidden');
+    this.dom.touchControls.classList.toggle('hidden', !this.input.forceTouch);
+    this._showToast('INFINITE HIGHWAY!');
+    cg.gameplayStart();
+  }
+
   goToMenu() {
     sound.playClick();
     sound.updateContinuous({ active: false });
     cg.gameplayStop();
+    this.mode = 'circuit';
+    this.highway.detach();
+    this.renderer3d.worldGroup.visible = true;
+    this.dom.minimap.classList.remove('hidden');
     this.state = 'menu';
+    this._loadTrack3D(this.save.selectedTrack);
     this._spawnRace(true);
     this.dom.hud.classList.add('hidden');
     this.dom.countdownOverlay.classList.add('hidden');
@@ -319,6 +407,8 @@ export class Game {
     this.dom.summaryCar.textContent = car.name;
     this.dom.summaryTrack.textContent = tr.name;
     if (this.dom.summaryCam) this.dom.summaryCam.textContent = `${this.cameraCtrl.mode.label} CAM`;
+    if (this.dom.btnSeason) this.dom.btnSeason.textContent = SEASONS[this.seasonIndex].label;
+    if (this.dom.btnTime) this.dom.btnTime.textContent = TIMES_OF_DAY[this.timeIndex].label;
     if (this.dom.btnQuality) this.dom.btnQuality.textContent = this.renderer3d.qualityKey.toUpperCase();
     const icon = sound.muted ? '🔇' : '🔊';
     this.dom.btnMute.textContent = icon;
@@ -364,6 +454,37 @@ export class Game {
         }
       });
       this.dom.carGrid.appendChild(card);
+    }
+
+    // Performance Upgrades Grid
+    if (this.dom.upgradeGrid) {
+      if (!this.save.upgrades) this.save.upgrades = { engine: 0, tires: 0, nitro: 0, brakes: 0 };
+      this.dom.upgradeGrid.innerHTML = '';
+      for (const u of UPGRADE_DEFS) {
+        const lvl = this.save.upgrades[u.key] || 0;
+        const cost = getUpgradeCost(u.key, lvl);
+        const maxed = lvl >= u.max;
+        const el = document.createElement('div');
+        el.className = 'upgrade-card';
+        const pips = Array.from({ length: u.max }, (_, i) => `<span class="upgrade-pip${i < lvl ? ' filled' : ''}"></span>`).join('');
+        el.innerHTML = `
+          <div class="upgrade-top"><span>${u.label}</span><span>LV ${lvl}/${u.max}</span></div>
+          <div class="upgrade-pips">${pips}</div>
+          <button class="upgrade-btn"${maxed || this.save.coins < cost ? ' disabled' : ''}>
+            ${maxed ? 'MAXED' : `UPGRADE • ${cost} ●`}
+          </button>
+        `;
+        el.querySelector('button').addEventListener('click', () => {
+          if (maxed || this.save.coins < cost) return;
+          this.save.coins -= cost;
+          this.save.upgrades[u.key] = lvl + 1;
+          cg.writeSave(this.save);
+          sound.playLap(true);
+          this._renderGarage();
+          this._syncUI();
+        });
+        this.dom.upgradeGrid.appendChild(el);
+      }
     }
   }
 
@@ -519,6 +640,78 @@ export class Game {
       return;
     }
 
+    // INFINITE HIGHWAY branch
+    if (this.mode === 'highway' && this.state === 'racing') {
+      this.raceTime += dt;
+      const input = this.input.read();
+      this.highway.update(this.player, input, dt, {
+        onNearMiss: (pts, combo) => {
+          sound.playNearMiss(combo);
+          this.cameraCtrl.addShake(0.28);
+          this.input.triggerRumble(0.25, 70);
+          this._showToast(`NEAR MISS! +${pts} ×${combo}`);
+        },
+        onCrash: (shieldLeft) => {
+          sound.playBump(0.95);
+          this.cameraCtrl.addShake(0.9);
+          this.input.triggerRumble(0.9, 260);
+          this.vfx.emitSparks(this.player.x, 0.5, this.player.z, 12);
+          this._showToast(shieldLeft > 0 ? `SHIELD: ${'♥'.repeat(shieldLeft)}` : 'CRASHED!');
+        },
+        onConeHit: (cx, cz) => {
+          sound.playConePop();
+          this.vfx.emitSparks(cx, 0.4, cz, 4);
+        },
+        onGameOver: (stats) => {
+          this.state = 'finished';
+          sound.updateContinuous({ active: false });
+          cg.gameplayStop();
+          const reward = Math.max(40, Math.round(stats.score / 22));
+          this.save.coins += reward;
+          if (stats.score > (this.save.highwayBest || 0)) this.save.highwayBest = stats.score;
+          cg.writeSave(this.save);
+          this._syncUI();
+          this.dom.finishRank.textContent = 'HIGHWAY RUN OVER';
+          this.dom.finishTrackName.textContent = `BEST SCORE: ${this.save.highwayBest}`;
+          this.dom.finishTime.textContent = `${(stats.distance / 1000).toFixed(2)} KM`;
+          this.dom.finishBestLap.textContent = `${stats.topSpeed} KM/H`;
+          this.dom.finishReward.textContent = `+${reward} ●`;
+          this.dom.rewardBreakdown.innerHTML = `
+            <div class="reward-line"><span>HIGHWAY SCORE</span><span>${stats.score}</span></div>
+            <div class="reward-line"><span>NEAR MISSES</span><span>${stats.nearMisses}</span></div>
+            <div class="reward-line total"><span>COINS EARNED</span><span>+${reward} ●</span></div>
+          `;
+          this.dom.standingsList.innerHTML = '';
+          this.dom.touchControls.classList.add('hidden');
+          this.dom.finishOverlay.classList.remove('hidden');
+        },
+      });
+      const meshSet = this.carMeshes.get(0);
+      if (meshSet) updateVehicleVisuals(meshSet, this.player, dt, true);
+      this.vfx.update(dt, this.player);
+      this.cameraCtrl.update(this.player, dt, false);
+      this.renderer3d.followSunShadow();
+      sound.updateContinuous({
+        active: true,
+        speedRatio: this.player.speed / this.player.spec.maxSpeed,
+        drifting: this.player.drifting,
+        driftIntensity: this.player.driftIntensity,
+        nitro: this.player.nitroActive,
+        offroad: false,
+      });
+      this.dom.hudPos.innerHTML = `${'♥'.repeat(Math.max(0, this.highway.shield))}`;
+      this.dom.hudLap.innerHTML = `${(this.highway.distance / 1000).toFixed(2)}<small>KM</small>`;
+      this.dom.hudTime.textContent = `${Math.round(this.highway.score)}`;
+      this.dom.hudBest.textContent = `COMBO ×${this.highway.combo} • MISS ${this.highway.nearMisses}`;
+      this.dom.hudSpeed.textContent = String(Math.round(this.player.speed * 3.6));
+      if (this.dom.hudRpm) {
+        const rpm = Math.min(100, ((this.player.speed / this.player.spec.maxSpeed) * 90) + (this.player.nitroActive ? 10 : 0));
+        this.dom.hudRpm.style.width = `${rpm}%`;
+      }
+      this.dom.hudNitro.style.width = `${Math.max(0, Math.min(100, (this.player.nitro / this.player.spec.nitroCap) * 100))}%`;
+      return;
+    }
+
     if (this.state === 'racing') this.raceTime += dt;
 
     const callbacks = {
@@ -572,11 +765,34 @@ export class Game {
       }
     }
 
+    // Slipstreaming / Drafting detection behind AI rivals in circuit race!
+    this.drafting = false;
+    if (this.state === 'racing' && this.player.speed > 20) {
+      const pfx = Math.cos(this.player.yaw);
+      const pfz = Math.sin(this.player.yaw);
+      for (const other of this.cars) {
+        if (other === this.player) continue;
+        const dx = other.x - this.player.x;
+        const dz = other.z - this.player.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 4 && dist < 26) {
+          const dot = (dx * pfx + dz * pfz) / dist;
+          if (dot > 0.92) {
+            this.drafting = true;
+            this.player.vx += pfx * 7.5 * dt;
+            this.player.vz += pfz * 7.5 * dt;
+            break;
+          }
+        }
+      }
+    }
+
     resolveVehicleCollisions(this.cars, (a, b, strength) => {
       this.vfx.emitSparks((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5, 5);
       if ((a.isPlayer || b.isPlayer) && this.state === 'racing') {
         sound.playBump(strength);
         this.cameraCtrl.addShake(strength * 0.7);
+        this.input.triggerRumble(strength, 140);
       }
     });
 
@@ -613,8 +829,15 @@ export class Game {
     this.dom.hudLap.innerHTML = `${Math.min(this.track.laps, this.player.lap)}<small>/${this.track.laps}</small>`;
     this.dom.hudTime.textContent = formatTime(this.raceTime);
     this.dom.hudSpeed.textContent = String(Math.round(this.player.speed * 3.6));
+    if (this.dom.hudRpm) {
+      const r = this.player.speed / Math.max(1, this.player.spec.maxSpeed);
+      const gearPct = Math.min(100, (((r * 4.2) % 1) * 68 + r * 32) + (this.player.nitroActive ? 12 : 0));
+      this.dom.hudRpm.style.width = `${Math.max(8, gearPct)}%`;
+    }
     this.dom.hudNitro.style.width = `${Math.max(0, Math.min(100, (this.player.nitro / this.player.spec.nitroCap) * 100))}%`;
-    this.dom.hudDrift.classList.toggle('hidden', !(this.player.drifting && this.player.driftIntensity > 0.2));
+    const showBadge = (this.player.drifting && this.player.driftIntensity > 0.2) || this.drafting;
+    this.dom.hudDrift.textContent = this.drafting ? 'DRAFTING +SPEED' : 'DRIFT +NITRO';
+    this.dom.hudDrift.classList.toggle('hidden', !showBadge);
     this.dom.wrongWay.classList.toggle('hidden', !this.player.wrongWay);
   }
 
@@ -637,10 +860,23 @@ export class Game {
       } else if (e.code === 'KeyL') {
         const raw = this.renderer3d.post.toggleRawLevel0();
         this._showStatus(raw ? 'VIEW: LEVEL 0 RAW' : 'VIEW: LEVEL 9 FINAL');
+      } else if (e.code === 'KeyV') {
+        this._cycleSeason();
+      } else if (e.code === 'KeyT') {
+        this._cycleTimeOfDay();
       }
     });
 
     document.getElementById('btn-play').addEventListener('click', () => this.startRace());
+    document.getElementById('btn-highway')?.addEventListener('click', () => this.startHighway());
+    document.getElementById('btn-restart').addEventListener('click', () => {
+      if (this.mode === 'highway') this.startHighway();
+      else this.startRace();
+    });
+    document.getElementById('btn-race-again').addEventListener('click', () => {
+      if (this.mode === 'highway') this.startHighway();
+      else this.startRace();
+    });
     document.getElementById('btn-garage').addEventListener('click', () => this.openGarage(false));
     document.getElementById('btn-tracks').addEventListener('click', () => this.openTracks());
     document.getElementById('btn-garage-close').addEventListener('click', () => {
@@ -658,9 +894,7 @@ export class Game {
     });
     document.getElementById('btn-pause').addEventListener('click', () => this.togglePause());
     document.getElementById('btn-resume').addEventListener('click', () => this.togglePause());
-    document.getElementById('btn-restart').addEventListener('click', () => this.startRace());
     document.getElementById('btn-menu').addEventListener('click', () => this.goToMenu());
-    document.getElementById('btn-race-again').addEventListener('click', () => this.startRace());
     document.getElementById('btn-finish-garage').addEventListener('click', () => this.openGarage(true));
     document.getElementById('btn-finish-menu').addEventListener('click', () => this.goToMenu());
     document.getElementById('btn-next-track').addEventListener('click', () => {
@@ -676,6 +910,16 @@ export class Game {
       const mode = this.cameraCtrl.cycleMode();
       this._showStatus(`CAM: ${mode.label}`);
       this._syncUI();
+    });
+
+    this.dom.btnSeason?.addEventListener('click', () => {
+      sound.playClick();
+      this._cycleSeason();
+    });
+
+    this.dom.btnTime?.addEventListener('click', () => {
+      sound.playClick();
+      this._cycleTimeOfDay();
     });
 
     this.dom.btnQuality?.addEventListener('click', () => {
@@ -705,5 +949,19 @@ export class Game {
     this.input.bindTouchButton(document.getElementById('touch-gas-btn'), 'gas');
     this.input.bindTouchButton(document.getElementById('touch-brake-btn'), 'brake');
     this.input.bindTouchButton(document.getElementById('touch-nitro-btn'), 'nitro');
+  }
+
+  _cycleSeason() {
+    this.seasonIndex = (this.seasonIndex + 1) % SEASONS.length;
+    this._loadTrack3D(this.save.selectedTrack);
+    this._showStatus(`SEASON: ${SEASONS[this.seasonIndex].label}`);
+    this._syncUI();
+  }
+
+  _cycleTimeOfDay() {
+    this.timeIndex = (this.timeIndex + 1) % TIMES_OF_DAY.length;
+    this._loadTrack3D(this.save.selectedTrack);
+    this._showStatus(`TIME: ${TIMES_OF_DAY[this.timeIndex].label}`);
+    this._syncUI();
   }
 }

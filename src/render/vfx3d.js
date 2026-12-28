@@ -63,6 +63,16 @@ export class VFXSystem3D {
       this.ambientMat.color.set('#fb923c');
       this.ambientMat.size = 0.42;
       this.ambientMat.opacity = 0.9;
+    } else if (propType === 'autumn') {
+      this.ambientPoints.visible = true;
+      this.ambientMat.color.set('#f59e0b');
+      this.ambientMat.size = 0.54;
+      this.ambientMat.opacity = 0.85;
+    } else if (propType === 'snow') {
+      this.ambientPoints.visible = true;
+      this.ambientMat.color.set('#f8fafc');
+      this.ambientMat.size = 0.5;
+      this.ambientMat.opacity = 0.82;
     } else if (propType === 'neon') {
       this.ambientPoints.visible = true;
       this.ambientMat.color.set('#38bdf8');

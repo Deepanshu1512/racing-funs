@@ -34,9 +34,11 @@ export class SplineTrack3D {
   }
 
   _build() {
-    const cp = this.def.controlPoints;
+    // Scale all circuits ~1.85x longer in XZ for grand-prix length straights & high-speed sweeping curves
+    const LENGTH_SCALE = 1.85;
+    const cp = this.def.controlPoints.map((p) => [p[0] * LENGTH_SCALE, p[1], p[2] * LENGTH_SCALE, p[3] || 0]);
     const n = cp.length;
-    const samplesPerSeg = 28;
+    const samplesPerSeg = 36;
     const raw = [];
 
     for (let i = 0; i < n; i++) {

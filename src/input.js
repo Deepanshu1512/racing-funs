@@ -3,7 +3,11 @@ export class InputManager {
   constructor(onEvent = {}) {
     this.keys = new Set();
     this.touch = { left: false, right: false, gas: false, brake: false, nitro: false };
-    this.isTouchDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+    this.isTouchDevice =
+      ('ontouchstart' in window) ||
+      navigator.maxTouchPoints > 0 ||
+      window.matchMedia?.('(pointer: coarse)')?.matches ||
+      false;
     this.forceTouch = this.isTouchDevice;
     this.gpPauseHeld = false;
     this.onEvent = onEvent;
@@ -87,6 +91,19 @@ export class InputManager {
     const edge = pressed && !this.gpPauseHeld;
     this.gpPauseHeld = pressed;
     return edge;
+  }
+
+  triggerRumble(strength = 0.5, duration = 120) {
+    try {
+      const pads = navigator.getGamepads?.() || [];
+      const gp = pads[0];
+      gp?.vibrationActuator?.playEffect?.('dual-rumble', {
+        startDelay: 0,
+        duration,
+        weakMagnitude: Math.min(1, strength * 0.7),
+        strongMagnitude: Math.min(1, strength),
+      });
+    } catch {}
   }
 
   read() {

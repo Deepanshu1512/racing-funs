@@ -8,6 +8,7 @@ import { setMaxAnisotropy } from '../world/textures.js';
 import { createDuskSkyDome } from '../world/environment.js';
 import { PostPipeline } from './postPipeline.js';
 import { GPURainSystem } from './rainSystem.js';
+import { WindRushSystem } from './windSystem.js';
 
 export const QUALITY_PRESETS = {
   low: { dpr: 1.0, shadows: false, cascades: 1, shadowSize: 512, label: 'LOW' },
@@ -34,7 +35,7 @@ export class Renderer3D {
     setMaxAnisotropy(this.renderer.capabilities.getMaxAnisotropy());
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.25, 950);
+    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.25, 1650);
 
     // Subtle twilight fill light (cool sky tint, kept low so key vs shadow contrast pops!)
     this.skyFill = new THREE.HemisphereLight('#5c82bd', '#1a1518', 0.38);
@@ -57,6 +58,8 @@ export class Renderer3D {
     this.post = new PostPipeline(this.renderer, this.scene, this.camera);
     // LEVEL 8: GPU-Instanced Rain Streaks
     this.rain = new GPURainSystem(this.scene, 2000);
+    // High-speed 3D aerodynamic wind rush streaks
+    this.wind = new WindRushSystem(this.scene, 110);
 
     const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
     this.setQuality(isMobile ? 'medium' : 'high');
@@ -151,22 +154,25 @@ export class Renderer3D {
   }
 
   applyTrackTheme(theme, isNight, duskParams = null) {
-    // Horizon-matched dusk fog so distant peaks/buildings fade naturally into the sky
+    const tod = duskParams?.tod;
+    const effectiveNight = tod ? tod.isNight : isNight;
+    // Horizon-matched fog scaled nicely for longer grand-prix circuits
     const fogHex = duskParams ? duskParams.skyHor : theme.fogColor;
-    this.scene.fog = new THREE.FogExp2(fogHex, isNight ? 0.0046 : 0.0034);
+    const fogDensity = tod ? tod.fogDensity : (effectiveNight ? 0.0028 : 0.0022);
+    this.scene.fog = new THREE.FogExp2(fogHex, fogDensity);
     this.scene.background = new THREE.Color(fogHex);
 
-    // Cool sky fill vs warm sunset main light
-    this.skyFill.color.set(isNight ? '#3d63a8' : '#5e88c7');
-    this.skyFill.groundColor.set('#141114');
-    this.skyFill.intensity = isNight ? 0.28 : 0.42;
+    // Cool sky fill vs warm main light
+    this.skyFill.color.set(tod ? tod.hemiSky : (effectiveNight ? '#3d63a8' : '#5e88c7'));
+    this.skyFill.groundColor.set(tod ? tod.hemiGround : '#141114');
+    this.skyFill.intensity = tod ? tod.hemiIntensity : (effectiveNight ? 0.28 : 0.42);
 
     if (duskParams) {
       this.bakeSkyEnvironment(duskParams);
       const dir = new THREE.Vector3(...duskParams.duskSunDir).normalize().negate();
       this._buildCSM(dir);
-      const mainColor = isNight ? '#8bb4f8' : '#ff9852';
-      const mainIntensity = isNight ? 1.4 : 2.9;
+      const mainColor = tod ? tod.sunColor : (effectiveNight ? '#8bb4f8' : '#ff9852');
+      const mainIntensity = tod ? tod.sunIntensity : (effectiveNight ? 1.4 : 2.9);
       if (this.csm) {
         for (const l of this.csm.lights) {
           l.color.set(mainColor);
@@ -178,9 +184,9 @@ export class Renderer3D {
       }
     }
 
-    if (this.post) this.post.setNightMode(isNight);
-    if (this.rain) this.rain.setEnabled(isNight && duskParams?.skyHor !== '#8c3318', '#a8d8f8', 0.24);
-    this.renderer.toneMappingExposure = isNight ? 1.24 : 1.08;
+    if (this.post) this.post.setNightMode(effectiveNight);
+    if (this.rain) this.rain.setEnabled(effectiveNight && duskParams?.skyHor !== '#8c3318', '#a8d8f8', 0.24);
+    this.renderer.toneMappingExposure = tod ? tod.exposure : (effectiveNight ? 1.24 : 1.08);
   }
 
   clearWorld() {
@@ -226,6 +232,7 @@ export class Renderer3D {
   render(time = 0, speedRatio = 0, focusCar = null) {
     if (this.csm) this.csm.update();
     if (this.rain) this.rain.update(time, focusCar);
+    if (this.wind) this.wind.update(time, focusCar, this.camera);
     if (this.post) {
       this.post.render(time, speedRatio);
     } else {

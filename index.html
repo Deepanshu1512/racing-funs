@@ -37,6 +37,8 @@
 
       <div class="hud-top-right">
         <div class="hud-btn-row">
+          <button id="btn-season" class="icon-btn" style="width:auto;padding:0 9px;font-size:11px;font-weight:900;letter-spacing:.08em" title="Season (V)">SUMMER</button>
+          <button id="btn-time" class="icon-btn" style="width:auto;padding:0 9px;font-size:11px;font-weight:900;letter-spacing:.08em" title="Time of Day (T)">DUSK</button>
           <button id="btn-quality" class="icon-btn" style="width:auto;padding:0 9px;font-size:11px;font-weight:900;letter-spacing:.08em" title="Graphics Quality">HIGH</button>
           <button id="btn-touch-toggle" class="icon-btn" title="Toggle On-Screen Touch Controls" aria-label="Toggle Touch Controls">📱</button>
           <button id="btn-cam" class="icon-btn" title="Camera Mode (C): Chase / Close / Hood / Far" aria-label="Toggle Camera Mode">🎥</button>
@@ -51,6 +53,7 @@
         <div class="hud-card speed-card">
           <span id="hud-speed" class="speed-value">0</span>
           <span class="speed-unit">KM/H</span>
+          <div class="rpm-bar"><div id="hud-rpm-fill" class="rpm-fill"></div></div>
           <div id="hud-drift-badge" class="drift-badge hidden">DRIFT +NITRO</div>
         </div>
       </div>
@@ -104,6 +107,7 @@
 
       <div class="menu-actions">
         <button id="btn-play" class="btn-primary">RACE NOW</button>
+        <button id="btn-highway" class="btn-highway">INFINITE HIGHWAY</button>
         <div class="menu-secondary-row">
           <button id="btn-garage" class="btn-secondary">GARAGE</button>
           <button id="btn-tracks" class="btn-secondary">TRACKS</button>
@@ -139,6 +143,8 @@
           </div>
         </div>
         <div id="car-grid" class="car-grid"></div>
+        <h3 class="upgrade-heading">PERFORMANCE UPGRADES</h3>
+        <div id="upgrade-grid" class="upgrade-grid"></div>
       </div>
     </div>
 

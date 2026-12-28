@@ -14,6 +14,8 @@ class SoundEngine {
     this.nitroFilter = null;
     this.offroadGain = null;
     this.offroadFilter = null;
+    this.windGain = null;
+    this.windFilter = null;
     this.started = false;
   }
 
@@ -109,6 +111,21 @@ class SoundEngine {
     this.offroadGain.connect(this.master);
     offSrc.start();
 
+    // High-speed rushing wind roar
+    const windSrc = this.ctx.createBufferSource();
+    windSrc.buffer = noiseBuf;
+    windSrc.loop = true;
+    this.windFilter = this.ctx.createBiquadFilter();
+    this.windFilter.type = 'bandpass';
+    this.windFilter.frequency.value = 320;
+    this.windFilter.Q.value = 0.7;
+    this.windGain = this.ctx.createGain();
+    this.windGain.gain.value = 0;
+    windSrc.connect(this.windFilter);
+    this.windFilter.connect(this.windGain);
+    this.windGain.connect(this.master);
+    windSrc.start();
+
     this.started = true;
   }
 
@@ -132,6 +149,7 @@ class SoundEngine {
       this.driftGain.gain.setTargetAtTime(0, t, 0.08);
       this.nitroGain.gain.setTargetAtTime(0, t, 0.08);
       this.offroadGain.gain.setTargetAtTime(0, t, 0.08);
+      this.windGain.gain.setTargetAtTime(0, t, 0.08);
       return;
     }
 
@@ -154,6 +172,11 @@ class SoundEngine {
     this.nitroFilter.frequency.setTargetAtTime(nitro ? 640 + r * 360 : 320, t, 0.05);
 
     this.offroadGain.gain.setTargetAtTime(offroad && r > 0.1 ? Math.min(0.12, r * 0.11) : 0, t, 0.06);
+
+    // Rushing wind swells smoothly above ~35% speed and peaks during Nitro
+    const windLvl = Math.max(0, (r - 0.32) * 0.22 + (nitro ? 0.11 : 0));
+    this.windGain.gain.setTargetAtTime(Math.min(0.24, windLvl), t, 0.06);
+    this.windFilter.frequency.setTargetAtTime(280 + r * 720 + (nitro ? 420 : 0), t, 0.07);
   }
 
   playTone(freq, duration = 0.14, type = 'sine', volume = 0.18, slideTo = null) {
@@ -208,6 +231,15 @@ class SoundEngine {
     notes.forEach((n, i) => {
       setTimeout(() => this.playTone(n, 0.34, 'triangle', 0.16), i * 100);
     });
+  }
+
+  playNearMiss(combo = 1) {
+    const base = 620 + Math.min(480, combo * 65);
+    this.playTone(base, 0.13, 'sawtooth', 0.11, base * 1.45);
+  }
+
+  playConePop() {
+    this.playTone(220, 0.08, 'triangle', 0.09, 95);
   }
 }
 

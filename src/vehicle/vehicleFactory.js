@@ -98,42 +98,44 @@ export function createVehicleMesh(spec) {
   const width = bodyClass === 'f1' ? 1.55 : bodyClass === 'v12' || bodyClass === 'super' ? 2.02 : 1.92;
 
   const heroPBR = getHeroPBR();
-  // Binary metalness rule: clearcoat painted car body is dielectric (metalness = 0) with clearcoat reflections;
-  // panel gaps, scratches & lower dirt come from the height-derived hero PBR maps!
+  // True metallic alloy body (metalness = 1.0, low roughness + automotive clearcoat for razor-sharp sky reflections!)
   const paintMat = new THREE.MeshPhysicalMaterial({
     color: spec.color,
     map: heroPBR.map,
     normalMap: heroPBR.normalMap,
-    normalScale: new THREE.Vector2(0.75, 0.75),
+    normalScale: new THREE.Vector2(0.55, 0.55),
     roughnessMap: heroPBR.roughnessMap,
     aoMap: heroPBR.aoMap,
-    aoMapIntensity: 0.9,
-    metalness: 0.0,
-    roughness: 1.0,
+    aoMapIntensity: 0.75,
+    metalness: 1.0,
+    roughness: 0.55, // modulated down to ~0.10-0.22 by roughnessMap on smooth panels!
     clearcoat: 1.0,
-    clearcoatRoughness: 0.09,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 1.55,
   });
   const accentMat = new THREE.MeshPhysicalMaterial({
-    color: spec.accent || '#d8d8d8',
-    metalness: 0.0,
-    roughness: 0.26,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.12,
+    color: spec.accent || '#e2e8f0',
+    metalness: 1.0,
+    roughness: 0.18,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.45,
   });
   const carbonMat = new THREE.MeshStandardMaterial({
-    color: '#15181e',
-    metalness: 0.0,
-    roughness: 0.58,
+    color: '#28303d',
+    metalness: 1.0,
+    roughness: 0.28,
+    envMapIntensity: 1.2,
   });
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: '#0a101d',
     metalness: 0.0,
-    roughness: 0.05,
+    roughness: 0.04,
     reflectivity: 1.0,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
+    clearcoatRoughness: 0.03,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.86,
   });
 
   // Sculpted extruded body (oriented so +Z is forward)
@@ -232,11 +234,13 @@ export function createVehicleMesh(spec) {
     flames.push(flame);
   }
 
-  // LED Headlights
+  // Headlight lens housings (no blinding volumetric beams)
   const headMat = new THREE.MeshStandardMaterial({
-    color: '#fef9c3',
-    emissive: '#fef9c3',
-    emissiveIntensity: 1.4,
+    color: '#cbd5e1',
+    emissive: '#e2e8f0',
+    emissiveIntensity: 0.25,
+    metalness: 0.0,
+    roughness: 0.2,
   });
   for (const hx of [-width * 0.34, width * 0.34]) {
     const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.1), headMat);
@@ -303,27 +307,6 @@ export function createVehicleMesh(spec) {
   contactShadow.position.y = 0.05;
   root.add(contactShadow);
 
-  // LEVEL 7: Dual soft volumetric headlight beams (visible on night tracks)
-  const beamGeo = new THREE.ConeGeometry(2.6, 18, 10, 1, true);
-  beamGeo.rotateX(-Math.PI * 0.5);
-  beamGeo.translate(0, 0, 9);
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: '#ffe4b5',
-    transparent: true,
-    opacity: 0.09,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-  });
-  const headlightBeams = [];
-  for (const hx of [-width * 0.34, width * 0.34]) {
-    const beam = new THREE.Mesh(beamGeo, beamMat);
-    beam.position.set(hx, 0.55, 2.3);
-    beam.visible = false;
-    root.add(beam);
-    headlightBeams.push(beam);
-  }
-
   return {
     root,
     chassis,
@@ -331,7 +314,6 @@ export function createVehicleMesh(spec) {
     brakeMat,
     headMat,
     flames,
-    headlightBeams,
     wheelRadius: wRad,
   };
 }
@@ -362,16 +344,9 @@ export function updateVehicleVisuals(meshSet, car, dt, isNight) {
     meshSet.wheels[key].spinGroup.rotation.x += spinDelta;
   }
 
-  // Dynamic brake light & headlight emissives (HDR values for Level 6 Bloom!)
+  // Dynamic brake light & subtle headlight lens emissives
   meshSet.brakeMat.emissiveIntensity = car.braking ? 6.2 : (isNight ? 2.4 : 0.7);
-  meshSet.headMat.emissiveIntensity = isNight ? 5.5 : 1.1;
-
-  // Toggle volumetric headlight beams on night tracks (Level 7)
-  if (meshSet.headlightBeams) {
-    for (const beam of meshSet.headlightBeams) {
-      beam.visible = isNight;
-    }
-  }
+  meshSet.headMat.emissiveIntensity = isNight ? 0.55 : 0.2;
 
   // Nitro / boost exhaust flames
   const boosting = car.nitroActive || car.boostTimer > 0;

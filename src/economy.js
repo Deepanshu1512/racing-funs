@@ -5,7 +5,37 @@ export const DEFAULT_SAVE = {
   selectedCar: 'apex-gt',
   selectedTrack: 'sunlit-coast',
   bestLaps: {},
+  highwayBest: 0,
+  upgrades: { engine: 0, tires: 0, nitro: 0, brakes: 0 },
 };
+
+export const UPGRADE_DEFS = [
+  { key: 'engine', label: 'ENGINE', baseCost: 120, max: 5 },
+  { key: 'tires', label: 'TIRES', baseCost: 110, max: 5 },
+  { key: 'nitro', label: 'NITRO', baseCost: 130, max: 5 },
+  { key: 'brakes', label: 'BRAKES', baseCost: 100, max: 5 },
+];
+
+export function getUpgradeCost(key, level) {
+  const def = UPGRADE_DEFS.find((u) => u.key === key) || UPGRADE_DEFS[0];
+  return Math.round(def.baseCost * (1 + level * 0.75));
+}
+
+export function applyUpgradesToSpec(spec, upgrades = {}) {
+  const eng = upgrades.engine || 0;
+  const tir = upgrades.tires || 0;
+  const nit = upgrades.nitro || 0;
+  const brk = upgrades.brakes || 0;
+  return {
+    ...spec,
+    maxSpeed: spec.maxSpeed + eng * 1.8,
+    accel: spec.accel + eng * 1.6 + brk * 0.5,
+    grip: spec.grip + tir * 0.35,
+    turnRate: spec.turnRate + tir * 0.06,
+    nitroPower: spec.nitroPower + nit * 1.5,
+    nitroCap: spec.nitroCap + nit * 8,
+  };
+}
 
 export const ORDINAL = ['st', 'nd', 'rd', 'th'];
 export const POSITION_REWARDS = [200, 120, 70, 30];

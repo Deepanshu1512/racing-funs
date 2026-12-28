@@ -200,7 +200,10 @@ html, body {
 
 .hud-btn-row {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 52vw;
 }
 
 .device-status {
@@ -466,6 +469,107 @@ kbd {
 /* Buttons */
 button {
   font-family: inherit;
+}
+
+.btn-highway {
+  width: 100%;
+  border: 1px solid rgba(0, 229, 255, 0.55);
+  border-radius: 12px;
+  padding: 13px 22px;
+  font-size: 15px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.1em;
+  color: #e0f2fe;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.34), rgba(168, 85, 247, 0.32));
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 229, 255, 0.22);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.btn-highway:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.14);
+}
+
+.rpm-bar {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  margin-top: 6px;
+  overflow: hidden;
+}
+
+.rpm-fill {
+  height: 100%;
+  width: 20%;
+  background: linear-gradient(90deg, #22c55e, #facc15, #ef4444);
+  border-radius: 999px;
+  transition: width 0.05s linear;
+}
+
+.upgrade-heading {
+  margin: 18px 0 10px;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: var(--cyan);
+}
+
+.upgrade-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+
+.upgrade-card {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.upgrade-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.upgrade-pips {
+  display: flex;
+  gap: 4px;
+}
+
+.upgrade-pip {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.upgrade-pip.filled {
+  background: linear-gradient(90deg, var(--cyan), var(--accent-2));
+}
+
+.upgrade-btn {
+  border: 1px solid rgba(255, 183, 3, 0.5);
+  background: rgba(255, 183, 3, 0.14);
+  color: #fde68a;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.upgrade-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .btn-primary {
@@ -841,17 +945,24 @@ button {
     padding: max(16px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom));
   }
   .controls-strip {
-    font-size: 11px;
-    gap: 8px;
-    padding: 7px 12px;
+    display: none;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 14px;
   }
   .touch-btn {
-    width: 58px;
-    height: 58px;
+    width: 60px;
+    height: 60px;
+    touch-action: manipulation;
   }
   .gas-touch {
-    width: 68px;
-    height: 68px;
+    width: 72px;
+    height: 72px;
+  }
+  .panel-card {
+    padding: 16px;
   }
 }
 

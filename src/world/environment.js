@@ -19,7 +19,7 @@ function seeded(seed) {
 }
 
 export function createDuskSkyDome(sunDir, topHex = '#10244d', midHex = '#3a578a', horizonHex = '#e68f5c', glowHex = '#ffb478') {
-  const geo = new THREE.SphereGeometry(620, 32, 20);
+  const geo = new THREE.SphereGeometry(1250, 32, 20);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -140,24 +140,28 @@ function buildGrandstand(accentColor) {
   return g;
 }
 
-export function buildEnvironment(track, quality = 'high') {
+export function buildEnvironment(track, quality = 'high', season = null, tod = null) {
   const group = new THREE.Group();
   const t = track.theme;
   const rand = seeded(track.id.length * 913 + 77);
 
-  // 1. Dusk Post-Sunset Sky Dome (cool cobalt overhead, warm rose-amber horizon)
-  const duskSunDir = [t.sunPos[0], 24, t.sunPos[2]]; // Low dusk sun just above horizon!
-  const skyTop = track.night ? '#060c1f' : '#132852';
-  const skyMid = track.night ? '#162447' : '#35507c';
-  const skyHor = track.def?.propType === 'volcano' ? '#8c3318' : track.night ? '#28365e' : '#d98154';
-  const skyGlow = track.night ? '#6384c9' : '#ffad6b';
+  // 1. Season & Time-of-Day Sky Dome
+  const effectiveNight = tod ? tod.isNight : track.night;
+  const duskSunDir = tod ? tod.sunDir : [t.sunPos[0], 24, t.sunPos[2]];
+  const skyTop = tod ? tod.skyTop : (track.night ? '#060c1f' : '#132852');
+  const skyMid = tod ? tod.skyMid : (track.night ? '#162447' : '#35507c');
+  const skyHor = tod ? tod.skyHor : (track.def?.propType === 'volcano' ? '#8c3318' : track.night ? '#28365e' : '#d98154');
+  const skyGlow = tod ? tod.skyGlow : (track.night ? '#6384c9' : '#ffad6b');
   const sky = createDuskSkyDome(duskSunDir, skyTop, skyMid, skyHor, skyGlow);
   group.add(sky);
 
-  // 2. Sculpted 3D PBR Terrain Plane (stays safely below road deck so cars never clip terrain)
-  const terrainPBR = createTerrainPBR(t.terrainA, t.terrainB, 34);
-  const terrainSize = 680;
-  const segs = quality === 'low' ? 32 : 64;
+  // 2. Sculpted 3D PBR Terrain Plane (expanded to 1280m for longer grand-prix circuits!)
+  const terrainA = season && track.def.propType !== 'volcano' && track.def.propType !== 'neon'
+    ? season.terrainTint
+    : t.terrainA;
+  const terrainPBR = createTerrainPBR(terrainA, t.terrainB, 52);
+  const terrainSize = 1280;
+  const segs = quality === 'low' ? 36 : 72;
   const terrainGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, segs, segs);
   terrainGeo.rotateX(-Math.PI * 0.5);
 
@@ -186,8 +190,8 @@ export function buildEnvironment(track, quality = 'high') {
       );
       // Tall outer rim mountains / cliffs for majestic horizon framing
       const edgeDist = Math.max(Math.abs(x), Math.abs(z));
-      if (edgeDist > 210) {
-        y += ((edgeDist - 210) / 110) * (track.def.propType === 'alpine' ? 42 : 24);
+      if (edgeDist > 380) {
+        y += ((edgeDist - 380) / 180) * (track.def.propType === 'alpine' ? 56 : 32);
       }
     }
     posAttr.setY(i, y);
@@ -206,11 +210,11 @@ export function buildEnvironment(track, quality = 'high') {
   terrain.receiveShadow = true;
   group.add(terrain);
 
-  // 3. Water / Ocean / Molten Lava plane
+  // 3. Water / Ocean / Molten Lava plane (expanded to cover longer circuits)
   let waterMesh = null;
   if (track.def.waterLevel !== null && t.water) {
     const isLava = track.def.propType === 'volcano';
-    const waterGeo = new THREE.PlaneGeometry(760, 760);
+    const waterGeo = new THREE.PlaneGeometry(1420, 1420);
     waterGeo.rotateX(-Math.PI * 0.5);
     const waterMat = new THREE.MeshStandardMaterial({
       color: t.water,
@@ -246,11 +250,11 @@ export function buildEnvironment(track, quality = 'high') {
   }
 
   // 5. Instanced Biome Scenery (Trees / Palms / Pines / Sakura / Buildings / Mesas / Rocks)
-  const propCount = quality === 'low' ? 95 : quality === 'medium' ? 160 : 230;
+  const propCount = quality === 'low' ? 120 : quality === 'medium' ? 210 : 300;
   const placements = [];
-  for (let i = 0; i < propCount * 2 && placements.length < propCount; i++) {
-    const x = (rand() - 0.5) * 440;
-    const z = (rand() - 0.5) * 380;
+  for (let i = 0; i < propCount * 2.5 && placements.length < propCount; i++) {
+    const x = (rand() - 0.5) * 820;
+    const z = (rand() - 0.5) * 700;
     const hit = track.findNearest(x, z);
     if (hit.dist < track.wallRadius + 12) continue;
     placements.push({
@@ -277,7 +281,9 @@ export function buildEnvironment(track, quality = 'high') {
     const crownGeo = type === 'alpine'
       ? new THREE.ConeGeometry(3.2, 8.2, 7)
       : new THREE.DodecahedronGeometry(3.2, 0);
-    const crownColor = type === 'alpine' ? '#14532d' : type === 'sakura' ? '#f472b6' : '#16a34a';
+    const crownColor = season
+      ? season.foliage
+      : (type === 'alpine' ? '#14532d' : type === 'sakura' ? '#f472b6' : '#16a34a');
     const crownMat = new THREE.MeshStandardMaterial({ color: crownColor, roughness: 0.82 });
     const crowns = new THREE.InstancedMesh(crownGeo, crownMat, placements.length);
     crowns.castShadow = quality !== 'low';
@@ -435,5 +441,5 @@ export function buildEnvironment(track, quality = 'high') {
     }
   };
 
-  return { group, update, cityStats, duskParams: { duskSunDir, skyTop, skyMid, skyHor, skyGlow } };
+  return { group, update, cityStats, duskParams: { duskSunDir, skyTop, skyMid, skyHor, skyGlow, effectiveNight, tod } };
 }
