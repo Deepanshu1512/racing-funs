@@ -2,7 +2,6 @@ import { CARS, AI_RIVALS, TRACKS, SEASONS, TIMES_OF_DAY } from './data.js';
 import { SplineTrack3D } from './world/spline3d.js';
 import { buildTrackGroup } from './world/trackBuilder.js';
 import { buildEnvironment } from './world/environment.js';
-import { InfiniteHighwayMode } from './world/highwayMode.js';
 import { createVehicleMesh, updateVehicleVisuals } from './vehicle/vehicleFactory.js';
 import { createRacer, stepVehiclePhysics, resolveVehicleCollisions } from './vehicle/vehiclePhysics.js';
 import { computeAIInput } from './vehicle/aiController.js';
@@ -32,20 +31,20 @@ function formatTime(sec) {
 }
 
 function drawCarPreviewSvg(car) {
+  // Open-wheel Formula 1 top-down silhouette
   return `
-    <svg width="108" height="54" viewBox="-40 -22 80 44">
-      <ellipse cx="2" cy="8" rx="31" ry="11" fill="rgba(0,0,0,0.38)"/>
-      <rect x="-24" y="-14" width="12" height="6" rx="2" fill="#0f172a"/>
-      <rect x="-24" y="8" width="12" height="6" rx="2" fill="#0f172a"/>
-      <rect x="11" y="-14" width="12" height="6" rx="2" fill="#0f172a"/>
-      <rect x="11" y="8" width="12" height="6" rx="2" fill="#0f172a"/>
-      <path d="M 28 -7 Q 31 0 28 7 L 17 13 L -25 13 Q -28 0 -25 -13 L 17 -13 Z" fill="${car.color}" stroke="rgba(0,0,0,0.45)" stroke-width="1.6"/>
-      <rect x="-23" y="-3" width="49" height="6" fill="${car.accent}"/>
-      <path d="M 8 -8.5 L 14 -6.5 L 14 6.5 L 8 8.5 L -10 8 L -10 -8 Z" fill="#0f172a"/>
-      <path d="M 7 -6 L 12 -5 L 12 5 L 7 6 L 2 5 L 2 -5 Z" fill="rgba(186,230,253,0.72)"/>
-      <rect x="-27" y="-13" width="6" height="26" rx="1.5" fill="#0f172a"/>
-      <rect x="24" y="-10" width="3.5" height="5" fill="#fef08a"/>
-      <rect x="24" y="5" width="3.5" height="5" fill="#fef08a"/>
+    <svg width="112" height="54" viewBox="-44 -22 88 44">
+      <ellipse cx="0" cy="4" rx="34" ry="12" fill="rgba(0,0,0,0.35)"/>
+      <rect x="-26" y="-17" width="13" height="8" rx="2" fill="#111827"/>
+      <rect x="-26" y="9" width="13" height="8" rx="2" fill="#111827"/>
+      <rect x="14" y="-16" width="12" height="7" rx="2" fill="#111827"/>
+      <rect x="14" y="9" width="12" height="7" rx="2" fill="#111827"/>
+      <rect x="28" y="-16" width="7" height="32" rx="2" fill="#1e293b"/>
+      <rect x="-32" y="-15" width="7" height="30" rx="1.5" fill="#1e293b"/>
+      <path d="M 30 -3 L 8 -6 L 2 -11 L -16 -10 L -24 -5 L -24 5 L -16 10 L 2 11 L 8 6 L 30 3 Z" fill="${car.color}" stroke="rgba(0,0,0,0.45)" stroke-width="1.4"/>
+      <rect x="-20" y="-2" width="44" height="4" fill="${car.accent}"/>
+      <ellipse cx="-2" cy="0" rx="6" ry="3.6" fill="#0f172a"/>
+      <circle cx="-3" cy="0" r="2.8" fill="${car.accent}"/>
     </svg>
   `;
 }
@@ -113,8 +112,6 @@ export class Game {
     this.player = null;
 
     this.state = 'menu';
-    this.mode = 'circuit'; // 'circuit' | 'highway'
-    this.highway = new InfiniteHighwayMode(this.renderer3d.scene);
     this.seasonIndex = 1; // SUMMER default
     this.timeIndex = 2;   // DUSK default
     this.drafting = false;
@@ -277,8 +274,6 @@ export class Game {
     sound.unlock();
     sound.playClick();
     this._tryLockLandscape();
-    this.mode = 'circuit';
-    this.highway.detach();
     this.renderer3d.worldGroup.visible = true;
     this.dom.minimap.classList.remove('hidden');
     if (!this.track || this.track.id !== this.save.selectedTrack) {
@@ -304,67 +299,10 @@ export class Game {
     cg.gameplayStart();
   }
 
-  startHighway() {
-    sound.unlock();
-    sound.playClick();
-    this._tryLockLandscape();
-    this.mode = 'highway';
-    this.renderer3d.worldGroup.visible = false;
-    this.renderer3d.clearCars();
-    this.carMeshes.clear();
-
-    const tod = TIMES_OF_DAY[3]; // Dramatic neon night highway!
-    this.renderer3d.applyTrackTheme(this._getTrackDef('neon-harbor').theme, true, {
-      duskSunDir: tod.sunDir,
-      skyTop: tod.skyTop,
-      skyMid: tod.skyMid,
-      skyHor: tod.skyHor,
-      skyGlow: tod.skyGlow,
-      effectiveNight: true,
-      tod,
-    });
-    this.vfx.setBiome('neon');
-
-    const baseSpec = this._getCarSpec(this.save.selectedCar);
-    const playerSpec = applyUpgradesToSpec(baseSpec, this.save.upgrades);
-    this.player = createRacer({
-      id: 0,
-      name: 'YOU',
-      spec: playerSpec,
-      spawn: { x: 0, y: 0, z: 0, yaw: Math.PI * 0.5, trackIndex: 0, point: { ux: 0, uy: 1, uz: 0 } },
-      isPlayer: true,
-    });
-    this.cars = [this.player];
-    const meshSet = createVehicleMesh(playerSpec);
-    this.carMeshes.set(0, meshSet);
-    this.renderer3d.carsGroup.add(meshSet.root);
-
-    this.highway.reset(playerSpec);
-    this.highway.attach();
-    this.cameraCtrl.snap(this.player);
-
-    this.state = 'racing';
-    this.raceTime = 0;
-    this.dom.menuOverlay.classList.add('hidden');
-    this.dom.garageOverlay.classList.add('hidden');
-    this.dom.tracksOverlay.classList.add('hidden');
-    this.dom.pauseOverlay.classList.add('hidden');
-    this.dom.finishOverlay.classList.add('hidden');
-    this.dom.countdownOverlay.classList.add('hidden');
-    this.dom.hud.classList.remove('hidden');
-    this.dom.minimap.classList.add('hidden');
-    this.dom.wrongWay.classList.add('hidden');
-    this.dom.touchControls.classList.toggle('hidden', !this.input.forceTouch);
-    this._showToast('INFINITE HIGHWAY!');
-    cg.gameplayStart();
-  }
-
   goToMenu() {
     sound.playClick();
     sound.updateContinuous({ active: false });
     cg.gameplayStop();
-    this.mode = 'circuit';
-    this.highway.detach();
     this.renderer3d.worldGroup.visible = true;
     this.dom.minimap.classList.remove('hidden');
     this.state = 'menu';
@@ -651,78 +589,6 @@ export class Game {
       return;
     }
 
-    // INFINITE HIGHWAY branch
-    if (this.mode === 'highway' && this.state === 'racing') {
-      this.raceTime += dt;
-      const input = this.input.read();
-      this.highway.update(this.player, input, dt, {
-        onNearMiss: (pts, combo) => {
-          sound.playNearMiss(combo);
-          this.cameraCtrl.addShake(0.28);
-          this.input.triggerRumble(0.25, 70);
-          this._showToast(`NEAR MISS! +${pts} ×${combo}`);
-        },
-        onCrash: (shieldLeft) => {
-          sound.playBump(0.95);
-          this.cameraCtrl.addShake(0.9);
-          this.input.triggerRumble(0.9, 260);
-          this.vfx.emitSparks(this.player.x, 0.5, this.player.z, 12);
-          this._showToast(shieldLeft > 0 ? `SHIELD: ${'♥'.repeat(shieldLeft)}` : 'CRASHED!');
-        },
-        onConeHit: (cx, cz) => {
-          sound.playConePop();
-          this.vfx.emitSparks(cx, 0.4, cz, 4);
-        },
-        onGameOver: (stats) => {
-          this.state = 'finished';
-          sound.updateContinuous({ active: false });
-          cg.gameplayStop();
-          const reward = Math.max(40, Math.round(stats.score / 22));
-          this.save.coins += reward;
-          if (stats.score > (this.save.highwayBest || 0)) this.save.highwayBest = stats.score;
-          cg.writeSave(this.save);
-          this._syncUI();
-          this.dom.finishRank.textContent = 'HIGHWAY RUN OVER';
-          this.dom.finishTrackName.textContent = `BEST SCORE: ${this.save.highwayBest}`;
-          this.dom.finishTime.textContent = `${(stats.distance / 1000).toFixed(2)} KM`;
-          this.dom.finishBestLap.textContent = `${stats.topSpeed} KM/H`;
-          this.dom.finishReward.textContent = `+${reward} ●`;
-          this.dom.rewardBreakdown.innerHTML = `
-            <div class="reward-line"><span>HIGHWAY SCORE</span><span>${stats.score}</span></div>
-            <div class="reward-line"><span>NEAR MISSES</span><span>${stats.nearMisses}</span></div>
-            <div class="reward-line total"><span>COINS EARNED</span><span>+${reward} ●</span></div>
-          `;
-          this.dom.standingsList.innerHTML = '';
-          this.dom.touchControls.classList.add('hidden');
-          this.dom.finishOverlay.classList.remove('hidden');
-        },
-      });
-      const meshSet = this.carMeshes.get(0);
-      if (meshSet) updateVehicleVisuals(meshSet, this.player, dt, true);
-      this.vfx.update(dt, this.player);
-      this.cameraCtrl.update(this.player, dt, false);
-      this.renderer3d.followSunShadow();
-      sound.updateContinuous({
-        active: true,
-        speedRatio: this.player.speed / this.player.spec.maxSpeed,
-        drifting: this.player.drifting,
-        driftIntensity: this.player.driftIntensity,
-        nitro: this.player.nitroActive,
-        offroad: false,
-      });
-      this.dom.hudPos.innerHTML = `${'♥'.repeat(Math.max(0, this.highway.shield))}`;
-      this.dom.hudLap.innerHTML = `${(this.highway.distance / 1000).toFixed(2)}<small>KM</small>`;
-      this.dom.hudTime.textContent = `${Math.round(this.highway.score)}`;
-      this.dom.hudBest.textContent = `COMBO ×${this.highway.combo} • MISS ${this.highway.nearMisses}`;
-      this.dom.hudSpeed.textContent = String(Math.round(this.player.speed * 3.6));
-      if (this.dom.hudRpm) {
-        const rpm = Math.min(100, ((this.player.speed / this.player.spec.maxSpeed) * 90) + (this.player.nitroActive ? 10 : 0));
-        this.dom.hudRpm.style.width = `${rpm}%`;
-      }
-      this.dom.hudNitro.style.width = `${Math.max(0, Math.min(100, (this.player.nitro / this.player.spec.nitroCap) * 100))}%`;
-      return;
-    }
-
     if (this.state === 'racing') this.raceTime += dt;
 
     const callbacks = {
@@ -847,7 +713,7 @@ export class Game {
     }
     this.dom.hudNitro.style.width = `${Math.max(0, Math.min(100, (this.player.nitro / this.player.spec.nitroCap) * 100))}%`;
     const showBadge = (this.player.drifting && this.player.driftIntensity > 0.2) || this.drafting;
-    this.dom.hudDrift.textContent = this.drafting ? 'DRAFTING +SPEED' : 'DRIFT +NITRO';
+    this.dom.hudDrift.textContent = this.drafting ? 'SLIPSTREAM +DRS' : 'ERS +CHARGE';
     this.dom.hudDrift.classList.toggle('hidden', !showBadge);
     this.dom.wrongWay.classList.toggle('hidden', !this.player.wrongWay);
   }
@@ -882,15 +748,8 @@ export class Game {
     document.getElementById('btn-dismiss-rotate')?.addEventListener('click', () => {
       document.getElementById('rotate-overlay')?.classList.add('dismissed');
     });
-    document.getElementById('btn-highway')?.addEventListener('click', () => this.startHighway());
-    document.getElementById('btn-restart').addEventListener('click', () => {
-      if (this.mode === 'highway') this.startHighway();
-      else this.startRace();
-    });
-    document.getElementById('btn-race-again').addEventListener('click', () => {
-      if (this.mode === 'highway') this.startHighway();
-      else this.startRace();
-    });
+    document.getElementById('btn-restart').addEventListener('click', () => this.startRace());
+    document.getElementById('btn-race-again').addEventListener('click', () => this.startRace());
     document.getElementById('btn-garage').addEventListener('click', () => this.openGarage(false));
     document.getElementById('btn-tracks').addEventListener('click', () => this.openTracks());
     document.getElementById('btn-garage-close').addEventListener('click', () => {

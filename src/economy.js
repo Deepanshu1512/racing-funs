@@ -5,14 +5,13 @@ export const DEFAULT_SAVE = {
   selectedCar: 'apex-gt',
   selectedTrack: 'sunlit-coast',
   bestLaps: {},
-  highwayBest: 0,
   upgrades: { engine: 0, tires: 0, nitro: 0, brakes: 0 },
 };
 
 export const UPGRADE_DEFS = [
-  { key: 'engine', label: 'ENGINE', baseCost: 120, max: 5 },
-  { key: 'tires', label: 'TIRES', baseCost: 110, max: 5 },
-  { key: 'nitro', label: 'NITRO', baseCost: 130, max: 5 },
+  { key: 'engine', label: 'POWER UNIT', baseCost: 120, max: 5 },
+  { key: 'tires', label: 'AERO & TIRES', baseCost: 110, max: 5 },
+  { key: 'nitro', label: 'ERS / DRS', baseCost: 130, max: 5 },
   { key: 'brakes', label: 'BRAKES', baseCost: 100, max: 5 },
 ];
 

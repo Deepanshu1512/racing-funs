@@ -94,8 +94,9 @@ export function createVehicleMesh(spec) {
   const chassis = new THREE.Group();
   root.add(chassis);
 
-  const bodyClass = spec.bodyClass || 'gt';
-  const width = bodyClass === 'f1' ? 1.55 : bodyClass === 'v12' || bodyClass === 'super' ? 2.02 : 1.92;
+  const bodyClass = spec.bodyClass || 'f1';
+  const isF1 = bodyClass === 'f1';
+  const width = isF1 ? 0.96 : bodyClass === 'v12' || bodyClass === 'super' ? 2.02 : 1.92;
 
   const heroPBR = getHeroPBR();
   // True metallic alloy body (metalness = 1.0, low roughness + automotive clearcoat for razor-sharp sky reflections!)
@@ -138,22 +139,73 @@ export function createVehicleMesh(spec) {
     opacity: 0.86,
   });
 
-  // Sculpted extruded body (oriented so +Z is forward)
+  // Sculpted extruded monocoque / chassis (oriented so +Z is forward)
   const profile = buildBodyShape(bodyClass);
   const bodyGeo = new THREE.ExtrudeGeometry(profile, {
-    depth: width - 0.18,
+    depth: width - 0.14,
     bevelEnabled: true,
-    bevelThickness: 0.12,
-    bevelSize: 0.1,
+    bevelThickness: 0.1,
+    bevelSize: 0.08,
     bevelSegments: 3,
   });
-  // Extrude runs along +Z; rotate so profile X maps to +Z (forward)
-  bodyGeo.translate(0, 0, -(width - 0.18) * 0.5);
+  bodyGeo.translate(0, 0, -(width - 0.14) * 0.5);
   bodyGeo.rotateY(-Math.PI * 0.5);
   const bodyMesh = new THREE.Mesh(bodyGeo, paintMat);
   bodyMesh.castShadow = true;
   bodyMesh.receiveShadow = true;
   chassis.add(bodyMesh);
+
+  // Formula 1 specific aero: sidepods, halo, shark fin, wide front wing & T-cam
+  if (isF1) {
+    // Wide sculpted sidepods with cooling intakes
+    for (const sx of [-1, 1]) {
+      const pod = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 1.95), paintMat);
+      pod.position.set(sx * 0.68, 0.42, -0.35);
+      pod.castShadow = true;
+      chassis.add(pod);
+      const intake = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.28, 0.14), new THREE.MeshStandardMaterial({ color: '#090b10', roughness: 0.9 }));
+      intake.position.set(sx * 0.68, 0.45, 0.64);
+      chassis.add(intake);
+    }
+    // Engine cover shark fin
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.52, 1.25), accentMat);
+    fin.position.set(0, 0.98, -0.95);
+    chassis.add(fin);
+    // T-Cam airbox scoop above cockpit
+    const airbox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.26, 0.42), carbonMat);
+    airbox.position.set(0, 1.12, -0.34);
+    chassis.add(airbox);
+    // Halo safety hoop arc
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.055, 8, 18, Math.PI), carbonMat);
+    halo.rotation.x = Math.PI * 0.5;
+    halo.position.set(0, 0.96, 0.18);
+    chassis.add(halo);
+    const haloPost = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.34, 0.12), carbonMat);
+    haloPost.position.set(0, 0.82, 0.52);
+    haloPost.rotation.x = -0.35;
+    chassis.add(haloPost);
+    // Wide multi-plane F1 front wing + endplates
+    const fWingMain = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.08, 0.64), carbonMat);
+    fWingMain.position.set(0, 0.22, 2.38);
+    fWingMain.castShadow = true;
+    chassis.add(fWingMain);
+    const fWingFlap = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.07, 0.28), accentMat);
+    fWingFlap.position.set(0, 0.32, 2.22);
+    fWingFlap.rotation.x = 0.22;
+    chassis.add(fWingFlap);
+    for (const sx of [-1, 1]) {
+      const fEnd = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.3, 0.72), paintMat);
+      fEnd.position.set(sx * 1.13, 0.3, 2.36);
+      chassis.add(fEnd);
+    }
+    // Driver helmet inside open cockpit
+    const helmet = new THREE.Mesh(
+      new THREE.SphereGeometry(0.2, 12, 12),
+      new THREE.MeshStandardMaterial({ color: spec.accent || '#facc15', metalness: 0.4, roughness: 0.25 })
+    );
+    helmet.position.set(0, 0.92, -0.08);
+    chassis.add(helmet);
+  }
 
   // Center racing stripe
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.04, 4.15), accentMat);
@@ -266,12 +318,12 @@ export function createVehicleMesh(spec) {
   plate.position.set(0, 0.56, -2.36);
   chassis.add(plate);
 
-  // 4 Independent Wheel Assemblies (FL, FR, RL, RR)
-  const wRad = bodyClass === 'f1' ? 0.38 : 0.41;
-  const wWid = bodyClass === 'f1' ? 0.38 : 0.34;
-  const trackHalf = bodyClass === 'f1' ? 0.98 : width * 0.5 + 0.06;
-  const frontZ = 1.42;
-  const rearZ = -1.36;
+  // 4 Independent Wheel Assemblies (FL, FR, RL, RR) with wide F1 slick proportions
+  const wRad = isF1 ? 0.39 : 0.41;
+  const wWid = isF1 ? 0.44 : 0.34;
+  const trackHalf = isF1 ? 1.04 : width * 0.5 + 0.06;
+  const frontZ = isF1 ? 1.56 : 1.42;
+  const rearZ = isF1 ? -1.48 : -1.36;
 
   const wheels = {
     fl: makeWheelAssembly(wRad, wWid, spec.color),
